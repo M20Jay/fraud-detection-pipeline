@@ -19,3 +19,5 @@ logs/
 y_train.csv
 *.pkl
 *.pkl
+mlflow.db
+mlruns/
