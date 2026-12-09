@@ -72,12 +72,28 @@ The API sets two things from the predicted fraud probability. The **fraud flag**
 
 Prometheus scrapes the API's metrics every 15 seconds, and a five-panel Grafana dashboard shows requests, value at risk, transactions scored, risk levels and recent predictions. Retrain when the upper 95% bound of PR-AUC is below 0.80 in two evaluated windows in a row, where a window needs at least 100 confirmed frauds. The 0.80 floor is a proposed policy. The rule is implemented in `src/rigour.py` and tested.
 
+## Sealed test set and calibration (evaluated XGBoost model)
+
+**Sealed test set.** 20% of the rows were set aside before any modelling: 56,962 transactions, about 98 frauds, fraud rate 0.00172. The final pipeline was fitted once on all of train. The test set was scored once, at a threshold frozen beforehand.
+
+| Measure | Result |
+|---|---|
+| PR-AUC | 0.879 (95% bootstrap range 0.816 to 0.936) |
+| Random-guess PR-AUC | 0.0017 |
+| Cost at threshold 0.14 | 9,019 |
+| Cost at threshold 0.5 | 9,828 |
+| Cost if nothing is flagged | 49,073 |
+| Saved vs flagging nothing | 40,054 (95% range 22,322 to 63,167) |
+| Saved vs threshold 0.5 | 809 |
+
+This is consistent with the cross-validation result on train (0.849 ± 0.018). The test set has few frauds, so the ranges are wide. The money figures rest on assumptions, not measurements: a missed fraud costs amount x 4.61 (LexisNexis Risk Solutions, True Cost of Fraud Study 2025, US/Canada merchants) and a false alarm costs 3.47 (Signifyd, manual review). They show the size of the effect, not a forecast for any one bank. The threshold 0.14 was chosen on out-of-fold training scores and stayed between 0.07 and 0.14 in 11 of 12 alternative cost assumptions. The live API still flags at 0.5.
+
+**Calibration.** Checked on out-of-fold training scores, not on the sealed test set. Raw scores were already close to honest: Brier 0.000443, against about 0.0017 for no skill. Isotonic (0.000419) and Platt (0.000414) improved it only slightly and lowered PR-AUC in the fold-wise comparison (0.846 to 0.831 and 0.836), so the evaluated model uses raw scores.
+
 ## Not assessed
 
-- Performance on the sealed test set for the evaluated model.
-- Probability calibration.
 - Fairness across customer groups: the dataset has no demographic attributes, so it cannot be assessed here.
-- Behaviour on real production traffic.
+- Behaviour on real production traffic, or over months (the data covers about two days).
 
 ## Updates
 
