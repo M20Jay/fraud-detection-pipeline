@@ -1,7 +1,7 @@
-# Week 2 — Real-Time Credit Card Fraud Detection Pipeline
+# Real-Time Credit Card Fraud Detection Pipeline
 
 **Author:** Martin James Ng'ang'a | github.com/M20Jay  
-**Status:** ✅ Week 2 Complete — Grafana Dashboard Live  
+**Status:** ✅ Complete — Grafana dashboard live  
 **Stack:** Random Forest · XGBoost · LightGBM · ADASYN · sklearn Pipeline · FastAPI · PostgreSQL · Redis · Kafka · Prometheus · Grafana · Docker
 
 ---
@@ -96,23 +96,32 @@ This repo owns stage one, and is explicitly designed to hand off cleanly into th
 
     fraud-detection-pipeline/
     ├── data/                        # creditcard.csv (gitignored)
-    ├── screenshots/                 # Day screenshots
-    │   ├── day4_fastapi.png
-    │   ├── day4_producer.png
-    │   ├── day4_consumer.png
-    │   └── day5_grafana.png
+    ├── grafana/
+    │   └── prometheus.yml           # Prometheus scrape config
     ├── notebooks/
     │   ├── 01_EDA_and_Feature_Engineering.ipynb
-    │   └── 02_Preprocessing_and_Modelling.ipynb
+    │   ├── 02_Preprocessing_and_Modelling.ipynb
+    │   └── 03_Rigour_Pass.ipynb     # out-of-fold evaluation, time stability, retrain rule, MLflow
+    ├── notes/
+    ├── screenshots/                 # Day screenshots
     ├── sql/                         # Table definitions
     ├── src/
     │   ├── app.py                   # FastAPI + Redis + PostgreSQL
     │   ├── kafka_producer.py        # Streams transactions to Kafka
     │   ├── kafka_consumer.py        # Consumes and scores transactions
-    │   └── load_raw_data.py         # Loads creditcard.csv → PostgreSQL
-    ├── .python-version              # Python 3.11.9
+    │   ├── load_raw_data.py         # Loads creditcard.csv → PostgreSQL
+    │   ├── features.py
+    │   ├── modeling.py
+    │   ├── train.py
+    │   ├── compare.py
+    │   ├── rigour.py                # time blocks, per-block PR-AUC with intervals, retrain rule
+    │   └── fraud_pipeline.pkl
+    ├── tests/
+    │   └── test_rigour.py
+    ├── .python-version
     ├── docker-compose.yml           # All 6 services
-    ├── prometheus.yml               # Prometheus scrape config
+    ├── render.yaml
+    ├── requirements.txt
     └── README.md
 
 ---
@@ -149,21 +158,68 @@ This repo owns stage one, and is explicitly designed to hand off cleanly into th
 
 ---
 
-## Progress
+## Evaluation Rigour Pass
 
-| Day   | Task                                            | Status       |
-|-------|-------------------------------------------------|--------------|
-| Day 1 | EDA + Feature Engineering                       | ✅ Complete  |
-| Day 2 | ADASYN + 4 Models + Random Forest Pipeline saved     | ✅ Complete  |
-| Day 3 | FastAPI + Redis caching + Prometheus            | ✅ Complete  |
-| Day 4 | Kafka producer + consumer — real time streaming | ✅ Complete  |
-| Day 5 | Grafana dashboard — 5 panels live               | ✅ Complete  |
-| Day 6 | Business impact analysis                        | ✅ Complete  |
-| Day 7 | Deploy to AWS EC2                                | ✅ Complete  |
+The original evaluation gave one score on one split. This pass asks harder questions: is the score honest, and does the model hold up over time? The work is in `notebooks/03_Rigour_Pass.ipynb`; the reusable code is in `src/rigour.py`.
+
+**Method**
+
+- **Out-of-fold scores.** Every transaction in the training split is scored by a model that never saw it.
+- **PR-AUC** (average precision) is the main metric. A model with no skill scores about the fraud rate, roughly 0.0017 here.
+- **Stability over time.** The training rows are cut into four time blocks of equal width. Row counts differ because some periods are busier.
+- **Uncertainty.** Each block's PR-AUC gets a 95% bootstrap interval (500 resamples). Frauds and non-frauds are resampled separately, so each resample keeps the block's fraud count.
+
+**Results (training split, out-of-fold)**
+
+| Block | Rows | Frauds | Fraud rate | PR-AUC | 95% interval | ROC-AUC |
+|-------|------|--------|-----------|--------|--------------|---------|
+| 0 | 37,904 | 111 | 0.0029 | 0.948 | 0.909 – 0.977 | 0.998 |
+| 1 | 77,768 | 105 | 0.0014 | 0.793 | 0.723 – 0.861 | 0.956 |
+| 2 | 37,959 | 81 | 0.0021 | 0.858 | 0.785 – 0.927 | 0.996 |
+| 3 | 74,214 | 97 | 0.0013 | 0.786 | 0.701 – 0.860 | 0.978 |
+| All | 227,845 | 394 | 0.0017 | 0.846 | | |
+
+**What this shows**
+
+- Block 0 is clearly higher than blocks 1 and 3: its interval does not overlap theirs. It is not clearly higher than block 2.
+- Blocks 1, 2 and 3 cannot be told apart. With only 81 to 111 frauds per block, the intervals are wide and overlap.
+- PR-AUC rises with the fraud rate, and block 0 has about twice the rate of blocks 1 and 3. ROC-AUC does not depend on the rate, and it is high in every block (0.956 to 0.998), so the ranking quality is good throughout.
+
+**Retrain rule**
+
+Retrain when the upper 95% bound of PR-AUC is below 0.80 in two evaluated windows in a row. A window is only evaluated if it has at least 100 confirmed frauds. Acting on the upper bound means the rule fires only on strong evidence, not on a lucky or unlucky sample. Back-tested on these blocks it never fires; blocks 2 and 3 have 81 and 97 frauds, so they are skipped as too small to judge. The 0.80 floor is a proposed policy, not a derived value. In production, labels arrive late, and input drift checks run separately.
+
+**Limits**
+
+One dataset, and about 100 frauds per block. In a live system the windows would be weeks, and the thresholds would be set with the business.
+
+**Reproduce**
+
+    pip install -r requirements.txt
+    # run notebooks/03_Rigour_Pass.ipynb from inside the notebooks/ folder
+    python -m pytest tests -q                              # tests for src/rigour.py
+    mlflow ui --backend-store-uri sqlite:///mlflow.db      # view the logged run
+
+The notebook logs one MLflow run (experiment `fraud-rigour-pass`) with the settings, the per-block metrics and the results table. `mlflow.db` is created locally and is gitignored.
 
 ---
 
-## Day 6 — Business Impact Analysis
+## Build Log
+
+| Stage | Task                                            | Status       |
+|-------|-------------------------------------------------|--------------|
+| 1     | EDA + Feature Engineering                       | ✅ Complete  |
+| 2     | ADASYN + 4 Models + Random Forest Pipeline saved     | ✅ Complete  |
+| 3     | FastAPI + Redis caching + Prometheus            | ✅ Complete  |
+| 4     | Kafka producer + consumer — real time streaming | ✅ Complete  |
+| 5     | Grafana dashboard — 5 panels live               | ✅ Complete  |
+| 6     | Business impact analysis                        | ✅ Complete  |
+| 7     | Deploy to AWS EC2                                | ✅ Complete  |
+| 8     | Evaluation rigour pass: out-of-fold scores, stability over time, retrain rule, MLflow tracking, tests | ✅ Complete |
+
+---
+
+## Business Impact Analysis
 
 > SQL analysis run against 200 live predictions scored by the fraud detection pipeline.
 
@@ -182,7 +238,7 @@ protecting **$4,504.47** in potential losses. Average fraudulent transaction val
 
 ---
 
-## Day 5 — Grafana Dashboard
+## Grafana Dashboard
 
 ### Full Dashboard — 5 Panels Live
 
@@ -196,7 +252,7 @@ protecting **$4,504.47** in potential losses. Average fraudulent transaction val
 
 ---
 
-## Day 4 — Kafka Real-Time Streaming
+## Kafka Real-Time Streaming
 
 The full architecture is shown in **In Practice**, above.
 
@@ -210,5 +266,5 @@ Fraud cases: 492 | Legitimate: 284,315
 
 ---
 
-*Part of a 15-week MLOps programme building production ML systems from scratch.*  
+*One of 12 production ML systems in my MLOps portfolio. Each runs from a clean clone, with leakage-free evaluation and tests or monitoring.*  
 *github.com/M20Jay*
