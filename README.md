@@ -4,7 +4,7 @@ A fraud-scoring service that reads card transactions from a stream, scores each 
 
 **Live API:** [interactive docs](https://martin-mlops.com/fraud/docs)
 
-**Stack:** Python · scikit-learn · XGBoost · LightGBM · FastAPI · PostgreSQL · Redis · Kafka · Prometheus · Grafana · Docker · MLflow
+**Stack:** Python · scikit-learn · XGBoost · FastAPI · PostgreSQL · Redis · Kafka · Prometheus · Grafana · Docker · MLflow
 
 ## Highlights
 
@@ -16,7 +16,7 @@ A fraud-scoring service that reads card transactions from a stream, scores each 
 
 ## The problem
 
-A model that is 99.8% accurate can be useless. The data is the public Kaggle Credit Card Fraud Detection set (28 anonymised PCA features, plus Amount and Time). Only 492 of its 284,807 transactions (0.17%) are fraud, so a model that predicts "not fraud" every time scores 99.83% accuracy and catches nothing. The main metric is therefore **PR-AUC**, which cannot be fooled by that imbalance. Four models were compared, and Random Forest was selected on PR-AUC.
+A model that is 99.8% accurate can be useless. The data is the public Kaggle Credit Card Fraud Detection set (28 anonymised PCA features, plus Amount and Time). Only 492 of its 284,807 transactions (0.17%) are fraud, so a model that predicts "not fraud" every time scores 99.83% accuracy and catches nothing. The main metric is therefore **PR-AUC**, which cannot be fooled by that imbalance. Candidate models are compared by cross-validated PR-AUC (see Evaluation).
 
 Fraud is also adversarial. An attacker does not need to beat the model, only to map its decision boundary by probing near the threshold and then walk around it. That attack class is called **evasion**, and this project designs against it.
 
@@ -37,7 +37,7 @@ creditcard.csv (284,807 transactions)
       ↓
 fraud_raw table (PostgreSQL)
       ↓
-ADASYN balancing → 4 models trained → Random Forest selected (best PR-AUC)
+Scaler + classifier pipeline, compared by cross-validated PR-AUC
       ↓
 fraud_pipeline.pkl
       ↓
@@ -87,7 +87,21 @@ A single score on a single split can hide a lot. The evaluation in `notebooks/03
 - **Stability over time.** The training rows are cut into four time blocks of equal width. Row counts differ because some periods are busier.
 - **Uncertainty.** Each block's PR-AUC gets a 95% bootstrap interval (500 resamples). Frauds and non-frauds are resampled separately, so each resample keeps the block's fraud count.
 
-**Results (training split, out-of-fold)**
+**Model comparison** (5-fold stratified cross-validation on the training split; PR-AUC, mean ± standard deviation; a selection of the configurations compared)
+
+| Model | PR-AUC |
+|---|---|
+| XGBoost (scale_pos_weight) | 0.849 ± 0.018 |
+| Random Forest | 0.834 ± 0.027 |
+| Random Forest (class_weight) | 0.834 ± 0.018 |
+| XGBoost | 0.833 ± 0.026 |
+| LightGBM | 0.767 ± 0.027 |
+| Logistic Regression (class_weight) | 0.757 ± 0.052 |
+| Logistic Regression | 0.747 ± 0.049 |
+
+XGBoost with class weighting scored highest, and its out-of-fold scores are the ones evaluated below. The top four are within about one standard deviation of each other, so this is a small edge, not a clear win. LightGBM scored lower in this comparison and is not among the candidates. Class imbalance is handled with class weights: ADASYN was tested against them in the same cross-validation and gave no reliable gain, so it was dropped. Scaling happens inside the pipeline, so each fold learns its scaling only from its own training part.
+
+**Results (training split, out-of-fold, XGBoost with class weights)**
 
 | Block | Rows | Frauds | Fraud rate | PR-AUC | 95% interval | ROC-AUC |
 |-------|------|--------|-----------|--------|--------------|---------|
@@ -108,6 +122,10 @@ A single score on a single split can hide a lot. The evaluation in `notebooks/03
 Retrain when the upper 95% bound of PR-AUC is below 0.80 in two evaluated windows in a row. A window is only evaluated if it has at least 100 confirmed frauds. Using the upper bound means the rule fires on strong evidence, not on a lucky or unlucky sample. Back-tested on these blocks it never fires; blocks 2 and 3 have 81 and 97 frauds, so they are skipped as too small to judge. The 0.80 floor is a proposed policy, not a derived value. In production, labels arrive late, and input drift checks run separately.
 
 The reusable code is in `src/rigour.py` and is covered by tests.
+
+## What the live API serves
+
+The deployed API currently serves the Random Forest pipeline saved in April, before the evaluation above. The evaluated XGBoost pipeline has not been deployed yet.
 
 ## Demo run
 
@@ -145,7 +163,10 @@ src/
   kafka_producer.py      # streams transactions to Kafka
   kafka_consumer.py      # consumes and scores transactions
   load_raw_data.py       # loads creditcard.csv into PostgreSQL
-  features.py, modeling.py, train.py, compare.py   # feature, model, training and comparison modules
+  features.py            # single source of truth for the model's input columns (training and API share it)
+  modeling.py            # model pipelines: scaling inside the pipeline, class-weighted candidates
+  train.py               # loads the data and seals a test set
+  compare.py             # compares candidate models by cross-validated PR-AUC
   rigour.py              # time blocks, per-block PR-AUC with intervals, retrain rule
 tests/           # tests for src/rigour.py
 docker-compose.yml · render.yaml · requirements.txt
@@ -155,6 +176,7 @@ docker-compose.yml · render.yaml · requirements.txt
 
 - One public dataset with anonymised features, and about 100 frauds per block. In a live system the windows would be weeks long, and thresholds would be set with the business.
 - Labels in fraud arrive late, so performance monitoring lags; input drift is monitored separately.
+- Next: serve the evaluated XGBoost pipeline, saved with the pinned scikit-learn version, in place of the April model.
 - Next: a CI workflow that runs the tests on every pull request.
 
 ---
