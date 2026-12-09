@@ -266,5 +266,5 @@ Fraud cases: 492 | Legitimate: 284,315
 
 ---
 
-*Part of a 15-week MLOps programme building production ML systems from scratch.*  
+*One of 12 production ML systems in my MLOps portfolio. Each runs from a clean clone, with leakage-free evaluation and tests or monitoring.*  
 *github.com/M20Jay*
