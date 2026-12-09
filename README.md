@@ -1,7 +1,7 @@
-# Week 2 — Real-Time Credit Card Fraud Detection Pipeline
+# Real-Time Credit Card Fraud Detection Pipeline
 
 **Author:** Martin James Ng'ang'a | github.com/M20Jay  
-**Status:** ✅ Week 2 Complete — Grafana Dashboard Live  
+**Status:** ✅ Complete — Grafana dashboard live  
 **Stack:** Random Forest · XGBoost · LightGBM · ADASYN · sklearn Pipeline · FastAPI · PostgreSQL · Redis · Kafka · Prometheus · Grafana · Docker
 
 ---
@@ -204,22 +204,22 @@ The notebook logs one MLflow run (experiment `fraud-rigour-pass`) with the setti
 
 ---
 
-## Progress
+## Build Log
 
-| Day   | Task                                            | Status       |
+| Stage | Task                                            | Status       |
 |-------|-------------------------------------------------|--------------|
-| Day 1 | EDA + Feature Engineering                       | ✅ Complete  |
-| Day 2 | ADASYN + 4 Models + Random Forest Pipeline saved     | ✅ Complete  |
-| Day 3 | FastAPI + Redis caching + Prometheus            | ✅ Complete  |
-| Day 4 | Kafka producer + consumer — real time streaming | ✅ Complete  |
-| Day 5 | Grafana dashboard — 5 panels live               | ✅ Complete  |
-| Day 6 | Business impact analysis                        | ✅ Complete  |
-| Day 7 | Deploy to AWS EC2                                | ✅ Complete  |
-| Rigour pass | Out-of-fold evaluation, stability over time, retrain rule, MLflow tracking, tests | ✅ Complete |
+| 1     | EDA + Feature Engineering                       | ✅ Complete  |
+| 2     | ADASYN + 4 Models + Random Forest Pipeline saved     | ✅ Complete  |
+| 3     | FastAPI + Redis caching + Prometheus            | ✅ Complete  |
+| 4     | Kafka producer + consumer — real time streaming | ✅ Complete  |
+| 5     | Grafana dashboard — 5 panels live               | ✅ Complete  |
+| 6     | Business impact analysis                        | ✅ Complete  |
+| 7     | Deploy to AWS EC2                                | ✅ Complete  |
+| 8     | Evaluation rigour pass: out-of-fold scores, stability over time, retrain rule, MLflow tracking, tests | ✅ Complete |
 
 ---
 
-## Day 6 — Business Impact Analysis
+## Business Impact Analysis
 
 > SQL analysis run against 200 live predictions scored by the fraud detection pipeline.
 
@@ -238,7 +238,7 @@ protecting **$4,504.47** in potential losses. Average fraudulent transaction val
 
 ---
 
-## Day 5 — Grafana Dashboard
+## Grafana Dashboard
 
 ### Full Dashboard — 5 Panels Live
 
@@ -252,7 +252,7 @@ protecting **$4,504.47** in potential losses. Average fraudulent transaction val
 
 ---
 
-## Day 4 — Kafka Real-Time Streaming
+## Kafka Real-Time Streaming
 
 The full architecture is shown in **In Practice**, above.
 
