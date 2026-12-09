@@ -4,6 +4,8 @@ A fraud-scoring service that reads card transactions from a stream, scores each 
 
 **Live API:** [interactive docs](https://martin-mlops.com/fraud/docs)
 
+**Model card:** [MODEL_CARD.md](MODEL_CARD.md)
+
 **Stack:** Python · scikit-learn · XGBoost · FastAPI · PostgreSQL · Redis · Kafka · Prometheus · Grafana · Docker · MLflow
 
 ## Highlights
