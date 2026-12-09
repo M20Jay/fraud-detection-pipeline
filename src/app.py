@@ -18,13 +18,13 @@ from prometheus_fastapi_instrumentator import Instrumentator
 
 app = FastAPI(
     title="Fraud Detection API",
-    description="Detects fraudulent credit card transactions in real time using LightGBM. Built by Martin James Nganga — MLOps Engineer | github.com/M20Jay",
+    description="Detects fraudulent credit card transactions in real time using a Random Forest. Built by Martin James Nganga — MLOps Engineer | github.com/M20Jay",
     version="1.0.0"
 )
 
 MODEL_PATH = os.environ.get(
     "MODEL_PATH",
-    os.path.expanduser("~/Documents/GitHub/fraud-detection-pipeline/src/fraud_pipeline.pkl")
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "fraud_pipeline.pkl")
 )
 pipeline = joblib.load(MODEL_PATH)
 print(f"Pipeline loaded: {MODEL_PATH}")
