@@ -119,6 +119,21 @@ XGBoost with class weighting scored highest, and its out-of-fold scores are the 
 - Blocks 1, 2 and 3 cannot be told apart. With 81 to 111 frauds per block, the intervals are wide and overlap.
 - PR-AUC rises with the fraud rate, and block 0 has about twice the rate of blocks 1 and 3. ROC-AUC does not depend on the rate and is high in every block (0.956 to 0.998), so ranking quality is good throughout.
 
+**Sealed test set**
+
+20% of the rows were set aside before any modelling and were not used to choose models, settings or the threshold. The final XGBoost pipeline was fitted once on all training rows. The test set was then scored once, at a decision threshold (0.14) chosen beforehand on out-of-fold scores.
+
+| Measure | Result |
+|---|---|
+| PR-AUC | 0.879 (95% bootstrap range 0.816 to 0.936) |
+| Random-guess PR-AUC | 0.0017 |
+| Cost saved vs flagging nothing | 40,054 (95% range 22,322 to 63,167) |
+| Cost saved vs threshold 0.5 | 809 |
+
+The test set has 56,962 transactions and about 98 frauds, so the ranges are wide. The result is consistent with cross-validation (0.849 ± 0.018). The cost figures rest on assumed costs, not measurements: a missed fraud costs the transaction amount x 4.61 (LexisNexis Risk Solutions, 2025, US and Canada merchants) and a false alarm costs 3.47 (Signifyd, manual review). They show the size of the effect, not a forecast for any one bank. Moving from 0.5 to 0.14 gains little here. The live API still flags at 0.5.
+
+**Calibration.** Raw out-of-fold scores were already close to honest (Brier 0.000443, against about 0.0017 for no skill). Isotonic and Platt scaling improved the Brier score only slightly and lowered PR-AUC, so the raw scores are used.
+
 **Retrain rule**
 
 Retrain when the upper 95% bound of PR-AUC is below 0.80 in two evaluated windows in a row. A window is only evaluated if it has at least 100 confirmed frauds. Using the upper bound means the rule fires on strong evidence, not on a lucky or unlucky sample. Back-tested on these blocks it never fires; blocks 2 and 3 have 81 and 97 frauds, so they are skipped as too small to judge. The 0.80 floor is a proposed policy, not a derived value. In production, labels arrive late, and input drift checks run separately.
